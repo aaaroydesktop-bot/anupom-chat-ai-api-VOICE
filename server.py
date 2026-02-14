@@ -3,72 +3,58 @@ from pydantic import BaseModel
 import requests
 import os
 
-# ---------------- CONFIG ----------------
-API_KEY = os.getenv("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")
-
 app = FastAPI()
 
-# -------- request body --------
+API_KEY = os.getenv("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")
+
 class Message(BaseModel):
     message: str
 
 
-# ---------------- AI FUNCTION ----------------
 def ask_ai(user_message: str):
 
-    # যদি key না থাকে
     if not API_KEY:
-        return "Server AI key not configured."
+        return "AI key not set on server."
 
     try:
         url = "https://openrouter.ai/api/v1/chat/completions"
 
         headers = {
             "Authorization": f"Bearer {API_KEY}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://anupom-ai.app",   # optional but recommended
-            "X-Title": "Anupom Voice AI"
+            "Content-Type": "application/json"
         }
 
         data = {
-            "model": "openrouter/auto",   # auto model (সবচেয়ে safe)
+            "model": "openrouter/auto",
             "messages": [
-                {
-                    "role": "system",
-                    "content": "You are Jarvis, a helpful mobile voice assistant. Reply short and conversational."
-                },
-                {
-                    "role": "user",
-                    "content": user_message
-                }
+                {"role": "system", "content": "You are Jarvis, a friendly mobile voice assistant. Keep answers short."},
+                {"role": "user", "content": user_message}
             ],
-            "max_tokens": 200
+            "max_tokens": 150
         }
 
-        response = requests.post(url, headers=headers, json=data, timeout=45)
+        response = requests.post(url, headers=headers, json=data, timeout=60)
 
-        # OpenRouter error check
-        if response.status_code != 200:
-            print("OpenRouter error:", response.text)
-            return "AI service is temporarily unavailable."
+        # যদি OpenRouter error দেয়
+        try:
+            result = response.json()
+        except:
+            print("Non JSON response:", response.text)
+            return "AI server returned invalid data."
 
-        result = response.json()
-
-        # JSON structure check
+        # যদি choices না থাকে
         if "choices" not in result:
-            print("Invalid response:", result)
-            return "AI brain returned invalid response."
+            print("OpenRouter error:", result)
+            return "AI brain not responding."
 
         reply = result["choices"][0]["message"]["content"]
-
         return reply.strip()
 
     except Exception as e:
-        print("SERVER ERROR:", e)
+        print("SERVER CRASH:", e)
         return "Server internal error."
 
 
-# ---------------- API ROUTE ----------------
 @app.get("/")
 def home():
     return {"status": "Jarvis AI server running"}
@@ -76,10 +62,5 @@ def home():
 
 @app.post("/chat")
 def chat(msg: Message):
-    user_text = msg.message
-    reply = ask_ai(user_text)
-
-    # সবসময় valid JSON return
-    return {
-        "reply": reply
-    }
+    reply = ask_ai(msg.message)
+    return {"reply": reply}
